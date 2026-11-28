@@ -427,6 +427,11 @@ h1 {
   opacity: 0.6;
 }
 
+.download-manager-jump {
+  width: 100%;
+  margin-top: 4px;
+}
+
 /* Download manager */
 .download-manager {
   display: grid;

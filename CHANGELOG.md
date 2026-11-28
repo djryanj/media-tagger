@@ -4,14 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project uses semantic version tags for releases.
 
-## [0.6.2] - 2026-09-08
+## [0.7.0] - Unreleased
 
 ### Added
 
-- A `Clear form` button beside `Tag all files` resets the whole form to its initial empty state: it drops the selected files, empties the shared and per-file tag inputs, returns to shared tagging mode, restores the default conversion options (GIF-to-MP4 on, PNG-to-JPG off), and clears the download manager, warnings, and errors. [#125](https://github.com/djryanj/media-tagger/issues/125)
+- A `Jump to top` button now sits beside `Clear form` and again under the download manager list, so a long batch can be scrolled back to the form without dragging the page.
 
 ### Changed
 
+- Selected files are now uploaded in parallel, up to three at a time, instead of strictly one after another. The API already handled requests independently, so the browser queue was the bottleneck; files beyond the third show `Queued` until a slot frees up, and the status line reports `N of M files done` while the batch runs. Worst-case RAM and `/tmp` use now scales with three concurrent uploads, which the README's upload memory guidance now notes.
 - chore(deps): bump renovatebot/github-action from 46.2.5 to 46.3.15 ([#128](https://github.com/djryanj/media-tagger/pull/128))
 - chore(deps-dev): bump @vitejs/plugin-react from 6.0.3 to 6.3.0 ([#129](https://github.com/djryanj/media-tagger/pull/129))
 - chore(deps): bump docker/login-action from 4.6.0 to 4.8.0 ([#137](https://github.com/djryanj/media-tagger/pull/137))
@@ -24,6 +25,15 @@ The format is based on Keep a Changelog, and this project uses semantic version 
 - chore(deps): bump actions/setup-node from 7.0.0 to 7.1.0 ([#136](https://github.com/djryanj/media-tagger/pull/136))
 - chore(deps-dev): bump @types/node from 25.6.0 to 26.6.6 ([#131](https://github.com/djryanj/media-tagger/pull/131))
 - chore(deps): bump fastify from 5.10.0 to 5.12.3 ([#133](https://github.com/djryanj/media-tagger/pull/133))
+
+## [0.6.2] - 2026-09-08
+
+### Added
+
+- A `Clear form` button beside `Tag all files` resets the whole form to its initial empty state: it drops the selected files, empties the shared and per-file tag inputs, returns to shared tagging mode, restores the default conversion options (GIF-to-MP4 on, PNG-to-JPG off), and clears the download manager, warnings, and errors. [#125](https://github.com/djryanj/media-tagger/issues/125)
+
+### Changed
+
 - chore(deps-dev): bump vitest from 4.1.5 to 5.0.0 ([#120](https://github.com/djryanj/media-tagger/pull/120))
 - chore(deps): bump renovatebot/github-action from 46.2.4 to 46.2.5 ([#121](https://github.com/djryanj/media-tagger/pull/121))
 - chore(deps): bump react and @types/react ([#122](https://github.com/djryanj/media-tagger/pull/122))
