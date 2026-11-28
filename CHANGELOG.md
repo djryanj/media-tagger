@@ -12,6 +12,7 @@ The format is based on Keep a Changelog, and this project uses semantic version 
 
 ### Changed
 
+- chore(deps): bump docker/login-action from 4.6.0 to 4.8.0 ([#137](https://github.com/djryanj/media-tagger/pull/137))
 - chore(deps): bump docker/setup-qemu-action from 4.2.0 to 4.4.0 ([#138](https://github.com/djryanj/media-tagger/pull/138))
 - chore(deps-dev): bump eslint-plugin-react-refresh from 0.5.6 to 0.5.8 ([#139](https://github.com/djryanj/media-tagger/pull/139))
 - chore(deps-dev): bump vite from 8.2.2 to 8.3.8 ([#140](https://github.com/djryanj/media-tagger/pull/140))
