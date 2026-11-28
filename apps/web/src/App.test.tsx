@@ -1711,20 +1711,21 @@ describe("App", () => {
     it("lists every selected file as soon as tagging starts", async () => {
       const user = userEvent.setup();
       const fetchMock = vi.mocked(fetch);
-      const uploadedFiles = [
-        new File(["png-data-1"], "sample-1.png", { type: "image/png" }),
-        new File(["png-data-2"], "sample-2.png", { type: "image/png" }),
-      ];
+      const uploadedFiles = [1, 2, 3, 4].map(
+        (index) =>
+          new File([`png-data-${index}`], `sample-${index}.png`, {
+            type: "image/png",
+          }),
+      );
 
-      let resolveFirstUpload!: (response: Response) => void;
-      const pendingFirstUpload = new Promise<Response>((resolve) => {
-        resolveFirstUpload = resolve;
-      });
+      const resolveUploads: Array<(response: Response) => void> = [];
 
       fetchMock.mockResolvedValueOnce(buildConfigResponse());
-      fetchMock.mockReturnValueOnce(pendingFirstUpload);
-      fetchMock.mockResolvedValueOnce(
-        buildTaggedResponse("tagged-sample-2.png"),
+      fetchMock.mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveUploads.push(resolve);
+          }),
       );
 
       render(<App />);
@@ -1742,18 +1743,26 @@ describe("App", () => {
         screen.getByRole("button", { name: "Tag all files" }),
       );
 
-      // Both rows must be present before the first upload has resolved.
+      // Every row must be present before any upload has resolved; uploads are
+      // capped at three at a time, so the fourth file waits in the queue.
       const downloads = await screen.findByRole("region", { name: "Downloads" });
-      expect(within(downloads).getByText("sample-1.png")).toBeVisible();
-      expect(within(downloads).getByText("sample-2.png")).toBeVisible();
+      for (const index of [1, 2, 3, 4]) {
+        expect(within(downloads).getByText(`sample-${index}.png`)).toBeVisible();
+      }
+      await waitFor(() => expect(resolveUploads).toHaveLength(3));
       expect(getDownloadRow("sample-1.png")).toHaveClass("download-item-tagging");
-      expect(getDownloadRow("sample-2.png")).toHaveClass("download-item-queued");
+      expect(getDownloadRow("sample-3.png")).toHaveClass("download-item-tagging");
+      expect(getDownloadRow("sample-4.png")).toHaveClass("download-item-queued");
       expect(within(downloads).getByText("Queued")).toBeVisible();
 
-      resolveFirstUpload(buildTaggedResponse("tagged-sample-1.png"));
+      resolveUploads[0]?.(buildTaggedResponse("tagged-sample-1.png"));
+      await waitFor(() => expect(resolveUploads).toHaveLength(4));
+      resolveUploads[1]?.(buildTaggedResponse("tagged-sample-2.png"));
+      resolveUploads[2]?.(buildTaggedResponse("tagged-sample-3.png"));
+      resolveUploads[3]?.(buildTaggedResponse("tagged-sample-4.png"));
 
       await waitFor(() =>
-        expect(screen.getByText("Tagged 2 of 2 files.")).toBeVisible(),
+        expect(screen.getByText("Tagged 4 of 4 files.")).toBeVisible(),
       );
     });
 
@@ -2709,6 +2718,104 @@ describe("App", () => {
       expect(
         screen.queryByRole("textbox", { name: "Tags for second.png" }),
       ).toBeNull();
+    });
+
+    it("scrolls to the top from the form actions and the download manager", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.mocked(fetch);
+      const scrollToMock = vi.fn();
+      vi.stubGlobal("scrollTo", scrollToMock);
+      fetchMock.mockResolvedValueOnce(buildConfigResponse());
+      fetchMock.mockResolvedValueOnce(
+        new Response(new Blob(["tagged-media"]), {
+          status: 200,
+          headers: {
+            "content-disposition": 'attachment; filename="tagged-sample.png"',
+            "content-type": "image/png",
+          },
+        }),
+      );
+
+      render(<App />);
+      await screen.findByText("The server accepts files up to 1 GB.");
+
+      expect(screen.getAllByRole("button", { name: "Jump to top" })).toHaveLength(1);
+
+      await user.upload(
+        screen.getByLabelText(/file/i, { selector: 'input[type="file"]' }),
+        new File(["png-data"], "sample.png", { type: "image/png" }),
+      );
+      await user.type(screen.getByRole("textbox", { name: /tags/i }), "forest");
+      await user.click(screen.getByRole("button", { name: "Tag all files" }));
+      await screen.findByText("Downloads");
+
+      const jumpButtons = screen.getAllByRole("button", { name: "Jump to top" });
+      expect(jumpButtons).toHaveLength(2);
+
+      for (const button of jumpButtons) {
+        await user.click(button);
+      }
+
+      expect(scrollToMock).toHaveBeenCalledTimes(2);
+      expect(scrollToMock).toHaveBeenCalledWith({ behavior: "smooth", top: 0 });
+    });
+
+    it("uploads several files in parallel, capped at three at a time", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.mocked(fetch);
+      const pendingUploads: Array<() => void> = [];
+      let inFlight = 0;
+      let peakInFlight = 0;
+
+      fetchMock.mockResolvedValueOnce(buildConfigResponse());
+      fetchMock.mockImplementation(() => {
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+
+        return new Promise<Response>((resolve) => {
+          pendingUploads.push(() => {
+            inFlight -= 1;
+            resolve(
+              new Response(new Blob(["tagged-media"]), {
+                status: 200,
+                headers: {
+                  "content-disposition": 'attachment; filename="tagged.png"',
+                  "content-type": "image/png",
+                },
+              }),
+            );
+          });
+        });
+      });
+
+      render(<App />);
+      await screen.findByText("The server accepts files up to 1 GB.");
+
+      await user.upload(
+        screen.getByLabelText(/file/i, { selector: 'input[type="file"]' }),
+        Array.from(
+          { length: 5 },
+          (_, index) =>
+            new File([`png-${index}`], `file-${index}.png`, {
+              type: "image/png",
+            }),
+        ),
+      );
+      await user.type(screen.getByRole("textbox", { name: /tags/i }), "forest");
+      await user.click(screen.getByRole("button", { name: "Tag all files" }));
+
+      await vi.waitFor(() => expect(pendingUploads).toHaveLength(3));
+      expect(inFlight).toBe(3);
+
+      pendingUploads[0]?.();
+      await vi.waitFor(() => expect(pendingUploads).toHaveLength(4));
+      pendingUploads[1]?.();
+      await vi.waitFor(() => expect(pendingUploads).toHaveLength(5));
+
+      pendingUploads.slice(2).forEach((release) => release());
+
+      await screen.findByText("Tagged 5 of 5 files.");
+      expect(peakInFlight).toBe(3);
     });
 
     it("clears files, tags, and downloads when the Clear button is pressed", async () => {

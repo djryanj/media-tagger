@@ -580,6 +580,80 @@ describe("POST /api/media/tag with convertPngToJpg", () => {
   });
 });
 
+describe("concurrent POST /api/media/tag requests", () => {
+  afterEach(() => {
+    execFileMock.mockReset();
+    execFileAsyncMock.mockReset();
+    spawnMock.mockReset();
+  });
+
+  it("processes several uploads at the same time instead of one after another", async () => {
+    const app = buildServer();
+    const boundary = "test-boundary";
+    const requestCount = 3;
+    const releaseDetection: Array<() => void> = [];
+    let detectionsStarted = 0;
+
+    // Every file type detection waits until all requests have reached it, so
+    // sequential handling would never get past the first request.
+    execFileAsyncMock.mockImplementation((_command: string, args: string[]) => {
+      if (args.includes("-FileTypeExtension")) {
+        detectionsStarted += 1;
+
+        return new Promise((resolve) => {
+          releaseDetection.push(() =>
+            resolve({ stderr: "", stdout: "png\nimage/png\n" }),
+          );
+
+          if (detectionsStarted === requestCount) {
+            releaseDetection.forEach((release) => release());
+          }
+        });
+      }
+
+      if (args.includes("-overwrite_original")) {
+        return Promise.resolve({ stderr: "", stdout: "1 image files updated\n" });
+      }
+
+      return Promise.resolve({ stderr: "", stdout: "tags:cats\n" });
+    });
+
+    const pngBytes = Buffer.from("\x89PNG\r\n\x1a\n fake png content");
+    const responses = await Promise.all(
+      Array.from({ length: requestCount }, (_, index) =>
+        app.inject({
+          method: "POST",
+          url: "/api/media/tag",
+          headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`,
+          },
+          body: buildMultipartBody(
+            { tags: "cats", fileSize: String(pngBytes.length) },
+            {
+              name: "file",
+              filename: `photo-${index}.png`,
+              contentType: "image/png",
+              content: pngBytes,
+            },
+            boundary,
+          ),
+        }),
+      ),
+    );
+
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      200, 200, 200,
+    ]);
+    expect(
+      responses.map((response) => response.headers["content-disposition"]),
+    ).toEqual([
+      expect.stringContaining("photo-0.png"),
+      expect.stringContaining("photo-1.png"),
+      expect.stringContaining("photo-2.png"),
+    ]);
+  });
+});
+
 function queueExecFileSuccess(stdout: string, stderr = ""): void {
   execFileAsyncMock.mockResolvedValueOnce({ stderr, stdout });
 }

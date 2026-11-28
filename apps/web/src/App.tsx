@@ -13,6 +13,7 @@ type GifTagStreamDoneEvent = {
 
 const ACCEPTED_FILE_TYPES = ".jpg,.jpeg,.png,.webp,.gif,.mp4,.mov";
 const MAX_FILES = 20;
+const MAX_CONCURRENT_UPLOADS = 3;
 
 type TagMode = "shared" | "individual";
 
@@ -402,16 +403,12 @@ export default function App() {
     const responseWarnings = new Set<string>();
 
     try {
-      for (const [index, assignment] of tagAssignments.entries()) {
+      let completedCount = 0;
+
+      const processAssignment = async (assignment: TagAssignment) => {
         const { file, value } = assignment;
         const fileId = buildFileId(file);
         const convertsGif = shouldConvertGif(file);
-
-        setStatus(
-          totalCountLabel === 1
-            ? `Writing metadata for ${file.name}...`
-            : `Writing metadata for ${index + 1} of ${totalCountLabel} files...`,
-        );
 
         updateDownloadItem(fileId, {
           conversionPercent: convertsGif ? 0 : null,
@@ -604,8 +601,42 @@ export default function App() {
             errorMessage: message,
             status: "failed",
           });
+        } finally {
+          completedCount += 1;
+
+          if (completedCount < tagAssignments.length) {
+            setStatus(
+              `Writing metadata: ${completedCount} of ${totalCountLabel} files done...`,
+            );
+          }
         }
-      }
+      };
+
+      setStatus(
+        tagAssignments.length === 1
+          ? `Writing metadata for ${tagAssignments[0]?.file.name ?? "file"}...`
+          : `Writing metadata for ${totalCountLabel} files...`,
+      );
+
+      // Files are uploaded in parallel up to a small cap: the API handles
+      // requests independently, and the cap bounds browser connections and
+      // server RAM/tmp use.
+      let nextIndex = 0;
+      const workers = Array.from(
+        { length: Math.min(MAX_CONCURRENT_UPLOADS, tagAssignments.length) },
+        async () => {
+          while (nextIndex < tagAssignments.length) {
+            const assignment = tagAssignments[nextIndex];
+            nextIndex += 1;
+
+            if (assignment) {
+              await processAssignment(assignment);
+            }
+          }
+        },
+      );
+
+      await Promise.all(workers);
 
       if (failures.length > 0) {
         setErrorMessage(formatFailureMessage(failures));
@@ -820,6 +851,10 @@ export default function App() {
     setPerFileConvertPng({});
     setDetectedGifIds(new Set());
     setDetectedPngIds(new Set());
+  }
+
+  function scrollToTop() {
+    window.scrollTo({ behavior: "smooth", top: 0 });
   }
 
   function handleClearForm() {
@@ -1191,6 +1226,13 @@ export default function App() {
             >
               Clear form
             </button>
+            <button
+              className="secondary-button"
+              onClick={scrollToTop}
+              type="button"
+            >
+              Jump to top
+            </button>
           </div>
         </form>
 
@@ -1221,6 +1263,14 @@ export default function App() {
                 />
               ))}
             </ul>
+
+            <button
+              className="secondary-button download-manager-jump"
+              onClick={scrollToTop}
+              type="button"
+            >
+              Jump to top
+            </button>
           </section>
         ) : null}
 

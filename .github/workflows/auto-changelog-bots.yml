@@ -108,9 +108,21 @@ jobs:
           version_re = re.compile(r"^\d+\.\d+\.\d+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?$")
           lines = text.splitlines()
 
+          def next_unreleased_version() -> str:
+            # `make prepare-release` stamps "## [X.Y.Z] - Unreleased", so the new
+            # section must carry the next patch version after the latest release.
+            for line in lines:
+              match = heading_re.match(line)
+
+              if match and version_re.match(match.group(1)) and match.group(2) != "Unreleased":
+                major, minor, patch = (int(part) for part in match.group(1).split("-")[0].split("."))
+                return f"{major}.{minor}.{patch + 1}"
+
+            return "Unreleased"
+
           def section_block(item: str) -> list[str]:
             return [
-              "## [Unreleased] - Unreleased",
+              f"## [{next_unreleased_version()}] - Unreleased",
               "",
               "### Changed",
               "",
@@ -133,7 +145,9 @@ jobs:
               sys.exit(1)
 
             heading_name, heading_date = heading_match.groups()
-            target_existing_section = bool(version_re.match(heading_name)) or heading_date == "Unreleased"
+            # Only an unreleased section accepts new entries; a dated section is
+            # already shipped, so a new section is opened above it instead.
+            target_existing_section = heading_date == "Unreleased"
 
             if not target_existing_section:
               lines[first_heading_index:first_heading_index] = section_block(entry)

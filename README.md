@@ -116,6 +116,8 @@ The default upload cap is `1073741824` bytes, which is 1 GiB. The default in-mem
 
 The same config payload also exposes the running build version and git hash so the server startup log and the UI show exactly which build is serving requests.
 
+The API handles each upload request independently, and the web UI sends up to three files at a time. Worst-case memory and `/tmp` use therefore scale with three concurrent requests rather than one.
+
 Operationally, that means:
 
 - Lowering the threshold reduces per-request RAM pressure.
