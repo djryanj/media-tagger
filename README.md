@@ -134,7 +134,7 @@ Operationally, that means:
 - `make test-api`, `make test-web`, `make typecheck-api`, and `make typecheck-web` replace direct `pnpm --filter ...` validation commands.
 - `make test-e2e-web` runs the Playwright mobile browser flow against the production-style server in both mobile Chromium and mobile Firefox configurations.
 - `make docker-build` builds the production image locally as `media-tagger:local`.
-- `make prepare-release VERSION=vX.Y.Z` creates a release branch, bumps workspace package versions, and stamps the changelog date.
+- `make prepare-release VERSION=vX.Y.Z` creates a release branch, bumps workspace package versions, adds `CHANGELOG.md` entries for the Dependabot/Renovate PRs merged since the last tag (bot PRs do not edit the changelog themselves), and stamps the changelog date.
 - `make tag-release VERSION=vX.Y.Z` creates and pushes the annotated release tag that triggers the GitHub release workflow.
 - `make clean` removes generated build and test output.
 

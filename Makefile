@@ -16,7 +16,7 @@ BUILD_COMMIT ?= $(shell git rev-parse --short=8 HEAD 2>/dev/null || printf 'unkn
 
 .DEFAULT_GOAL := $(DEFAULT_GOAL)
 
-.PHONY: help doctor doctor-tools install install-playwright setup reset-deps dev dev-api dev-web build build-api build-web docker-build lint lint-api lint-web typecheck typecheck-api typecheck-web test test-api test-web test-e2e-web show-report-e2e-web preview-web start-api ci ci-api ci-web _check-version prepare-release-check prepare-release tag-release clean
+.PHONY: help doctor doctor-tools install install-playwright setup reset-deps dev dev-api dev-web build build-api build-web docker-build lint lint-api lint-web typecheck typecheck-api typecheck-web test test-api test-web test-e2e-web show-report-e2e-web preview-web start-api ci ci-api ci-web _check-version prepare-release-check prepare-release tag-release changelog-bots changelog-bots-test clean
 
 help:
 	@printf "Targets:\n"
@@ -50,7 +50,9 @@ help:
 	@printf "  make ci-api       Run lint, typecheck, test, and build for the API package\n"
 	@printf "  make ci-web       Run lint, typecheck, test, and build for the web package\n"
 	@printf "  make prepare-release-check VERSION=vX.Y.Z Dry-run the release bash commands against temp copies of the current files\n"
-	@printf "  make prepare-release VERSION=vX.Y.Z Create a release branch, bump versions, and stamp the changelog\n"
+	@printf "  make prepare-release VERSION=vX.Y.Z Create a release branch, bump versions, add bot PR changelog entries, and stamp the changelog\n"
+	@printf "  make changelog-bots VERSION=vX.Y.Z  Add CHANGELOG.md entries for bot PRs merged since the last tag\n"
+	@printf "  make changelog-bots-test            Offline tests for changelog-bots\n"
 	@printf "  make tag-release VERSION=vX.Y.Z     Create and push the annotated release tag from main\n"
 	@printf "  make clean        Remove generated build and test output\n"
 
@@ -185,9 +187,15 @@ prepare-release: _check-version
 		echo "Error: release/$(VERSION_TAG) already exists on origin."; \
 		exit 1; \
 	fi
+	@echo "--- Adding bot PR entries to CHANGELOG.md ------------------------"
+	@# Dependabot/Renovate PRs no longer edit CHANGELOG.md; their entries are written
+	@# here, once, from the merges since the last release tag. This also opens the
+	@# "Unreleased" section if there is none.
+	@bash ./scripts/changelog-bots.sh "$(VERSION_NUM)"
 	@echo "--- Validating release files -------------------------------------"
 	@escaped_version=$$(printf '%s' '$(VERSION_NUM)' | sed 's/\./\\./g'); \
 	grep -Eq "^## \[$$escaped_version\] - Unreleased$$" CHANGELOG.md || { \
+		git checkout -- CHANGELOG.md; \
 		echo "Error: CHANGELOG.md does not contain \"## [$(VERSION_NUM)] - Unreleased\"."; \
 		exit 1; \
 	}
@@ -259,6 +267,7 @@ prepare-release-check: _check-version
 		}; \
 		sed -i -E "0,/^([[:space:]]*\"version\":[[:space:]]*\")[^\"]+(\"[[:space:]]*,?[[:space:]]*)$$/s//\1$(VERSION_NUM)\2/" "$$file"; \
 	done; \
+	CHANGELOG="$$temp_dir/CHANGELOG.md" bash scripts/changelog-bots.sh "$(VERSION_NUM)"; \
 	escaped_version=$$(printf '%s' '$(VERSION_NUM)' | sed 's/\./\\./g'); \
 	today=$$(date -u '+%Y-%m-%d'); \
 	grep -Eq "^## \[$$escaped_version\] - Unreleased$$" "$$temp_dir/CHANGELOG.md" || { \
@@ -270,6 +279,14 @@ prepare-release-check: _check-version
 	grep -m1 '"version"' "$$temp_dir/package.json"; \
 	echo "Verified changelog header:"; \
 	grep -m1 '^## \[' "$$temp_dir/CHANGELOG.md"
+
+# Dependabot/Renovate PRs no longer edit CHANGELOG.md (every one of them inserted at the
+# same line, so merging one conflicted all the rest). prepare-release calls this instead.
+changelog-bots: ## Add CHANGELOG.md entries for bot PRs merged since the last release tag (usage: make changelog-bots VERSION=vX.Y.Z)
+	@bash scripts/changelog-bots.sh "$(VERSION_NUM)"
+
+changelog-bots-test: ## Offline tests for changelog-bots (throwaway git repos, no network)
+	@bash scripts/changelog-bots.test.sh
 
 tag-release: _check-version
 	@echo "--- Ensuring current branch is main -------------------------------"
